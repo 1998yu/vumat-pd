@@ -21,6 +21,10 @@
 !
 ! state: 1 init  2 eqps  3 T  4 damage  5 failed  6 e (J/kg)
 !        7 pressure  8 triaxiality  9 effective total strain rate  10 q
+!        11 J_eos: volume ratio integrated from the strain increments,
+!           J_eos(n+1) = J_eos(n) * exp(tr d_eps).  The EOS and the energy use
+!           J_eos, not det(F): a host that re-references F (e.g. after PD bond
+!           loss) then cannot create pressure without compression work.
 !
 ! Choices that differ from the bundled JohnsonCook.f90 (see docs/impact.md):
 !  * rate = sqrt(2/3 d:d) of the TOTAL strain-rate tensor (VP=0), clipped so
@@ -72,7 +76,7 @@ subroutine vumat(nblock, ndir, nshr, nstatev, nfieldv, nprops, jInfoArray, &
   double precision :: tStar
 
   if (ndir /= 3 .or. nshr /= 3) stop "JcEosImpact requires ndir=3,nshr=3"
-  if (nstatev < 10) stop "JcEosImpact requires nstatev >= 10"
+  if (nstatev < 11) stop "JcEosImpact requires nstatev >= 11"
   model = nint(props(1))
   dt = dtArray(1)
 
@@ -85,6 +89,7 @@ subroutine vumat(nblock, ndir, nshr, nstatev, nfieldv, nprops, jInfoArray, &
     if (stateOld(k,1) == 0.0d0) then
       stateNew(k,1) = 1.0d0
       stateNew(k,2:10) = 0.0d0
+      stateNew(k,11) = 1.0d0
       if (model == 1) then
         stateNew(k,3) = props(10)
       else
@@ -94,10 +99,11 @@ subroutine vumat(nblock, ndir, nshr, nstatev, nfieldv, nprops, jInfoArray, &
 
     rho0 = props(12)
     g = props(2)
-    jOld = det9(defgradOld(k,:))
-    jNew = det9(defgradNew(k,:))
-    if (jOld == 0.0d0) jOld = 1.0d0       ! host may pass zero F on the very first call
-    if (jNew <= 0.0d0) then
+    de = strainInc(k,:)
+    trde = de(1) + de(2) + de(3)
+    jOld = stateNew(k,11)
+    jNew = jOld * exp(trde)
+    if (jNew <= 0.0d0 .or. det9(defgradNew(k,:)) <= 0.0d0) then
       ! Inverted point: no stress, flag it as failed.  The host reports these.
       stressNew(k,:) = 0.0d0
       stateNew(k,5) = 2.0d0
@@ -110,8 +116,6 @@ subroutine vumat(nblock, ndir, nshr, nstatev, nfieldv, nprops, jInfoArray, &
     rho = rho0 / jNew
     muC = 1.0d0 / jNew - 1.0d0
 
-    de = strainInc(k,:)
-    trde = de(1) + de(2) + de(3)
     dedev = de
     dedev(1:3) = de(1:3) - trde / 3.0d0
     pOld = -(stressOld(k,1) + stressOld(k,2) + stressOld(k,3)) / 3.0d0
@@ -233,6 +237,7 @@ subroutine vumat(nblock, ndir, nshr, nstatev, nfieldv, nprops, jInfoArray, &
     end if
     stateNew(k,9) = rate
     stateNew(k,10) = qNew
+    stateNew(k,11) = jNew
     tempNew(k) = temp
   end do
 

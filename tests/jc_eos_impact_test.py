@@ -9,7 +9,7 @@ import ctypes as ct
 import math
 import sys
 
-NSTATEV = 10
+NSTATEV = 11
 # Target: 6061-T6 candidate set used by examples/impact (see docs/impact.md).
 TARGET = [1.0, 26e9, 66.4e9, 324e6, 114e6, 0.002, 0.42, 1.34, 1.0, 294.0, 925.0, 2700.0,
           0.9, 896.0, 5386.0, 1.339, 0.0, 0.0, 1.99, 0.48,

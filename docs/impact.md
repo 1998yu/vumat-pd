@@ -10,7 +10,7 @@ calls, history storage) and adds the parts the tensile host does not have:
 | Several bodies | Separate neighbourhoods per body. No bonds cross bodies. |
 | Initial conditions | Uniform initial velocity per body |
 | Constraints | Node sets read from file, `ux = uy = uz = 0` |
-| Contact | Short-range repulsive penalty between nodes of different bodies, and between unbonded nodes of the same body (fragments). Force density `c (r_c - r)/delta V_j`, `c = C_c 18 K_c/(pi delta^4)` |
+| Contact | Short-range repulsive penalty between nodes of different bodies, and between nodes of the same body that were not reference neighbours (fragments). Reference neighbours never contact, even after their bond breaks: a compressed pair whose bond breaks would otherwise behave like a pre-loaded spring being released and inject energy. Force density `c (r_c - r)/delta V_j`, `c = C_c 18 K_c/(pi delta^4)` |
 | Zero-energy control | Bond-direction hourglass force `C_hg 18K/(pi delta^4) ((2Y - (F_i+F_j) xi) . e) / |xi|` |
 | Shock capturing | Artificial bulk viscosity `q = rho l (Q1 l trD^2 - Q2 c trD)` for `trD < 0`, added to the Cauchy stress |
 | Fracture | A bond breaks when an end node has failed in the VUMAT (state flag) and the bond stretch exceeds `bond_failure_stretch`, or when any bond exceeds `bond_max_stretch`. `K_i` and `F_i` are rebuilt from intact bonds. Nodes with fewer than `min_intact_bonds` intact bonds are detached: they carry no stress and interact through contact only. |
@@ -64,7 +64,7 @@ and plugins are resolved from the executable directory.
 - **Rate:** the effective total strain rate `sqrt(2/3 d:d)`, the analogue of LS-DYNA MAT015 `VP=0`. `rate/rate0` is clipped at 1 or above.
 - **Deviatoric response:** radial return on the deviatoric stress. The yield stress uses the temperature at the start of the step. There is no yield-history floor.
 - **Heating:** `dT = beta * sigma_y * d_ep / (rho * Cp)` with the current density.
-- **Pressure:** Mie–Grüneisen in the LS-DYNA form, with `mu = 1/J - 1` and `J = det(defgradNew)`. The total specific internal energy is integrated with the trapezoidal rule, solved in closed form for `p_new`. Pressure is cut at `pmin`.
+- **Pressure:** Mie–Grüneisen in the LS-DYNA form, with `mu = 1/J_eos - 1`. The total specific internal energy is integrated with the trapezoidal rule, solved in closed form for `p_new`. Pressure is cut at `pmin`.
 - **Damage:** `D += d_ep / eps_f`, with `eps_f = (D1 + D2 exp(D3 eta))(1 + D4 ln rate*)(1 + D5 T*)` and `eta = sigma_mean / q` (tension positive). Convert `D3` if a source uses compression-positive triaxiality.
 - **Failure:** at `D >= 1` the node fails. The deviatoric stress is set to zero, and the EOS pressure is kept with the cutoff `pmin failed`. This mirrors LS-DYNA `IEROD = 3`.
 
@@ -76,7 +76,9 @@ and plugins are resolved from the executable directory.
 
 The pressure is `p = -K ln J`. If you are given a total-strain tangent `Et`, use `Hp = E Et / (E - Et)`.
 
-**State:** 1 init, 2 eqps, 3 T, 4 damage, 5 failed (2 means an inverted point), 6 e (J/kg), 7 p, 8 eta, 9 rate, 10 q.
+**State:** 1 init, 2 eqps, 3 T, 4 damage, 5 failed (2 means an inverted point), 6 e (J/kg), 7 p, 8 eta, 9 rate, 10 q, 11 J_eos.
+
+The EOS uses `J_eos`, the volume ratio integrated from the strain increments (`J_eos *= exp(tr d_eps)`), not `det(F)`. When the host re-references `F` after bond loss, the strain increment is zero, so the pressure cannot change without compression work. In an early version, using `det(F)` for the EOS let failed nodes gain GPa pressures with no energy and drive the energy balance unstable.
 
 `defgradNew` is an input, as in the Abaqus VUMAT contract. The adapter supplies it from the PD deformation gradient.
 

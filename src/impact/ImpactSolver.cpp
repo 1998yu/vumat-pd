@@ -440,7 +440,10 @@ private:
               const double r = std::sqrt(dot(d, d));
               if (r >= h || r <= 0.0)
                 continue;
-              if (other.body == me.body && bondedIntact(bi, i, static_cast<size_t>(other.index)))
+              // Same-body pairs from the reference neighbourhood never contact,
+              // broken or not: a compressed pair whose bond breaks would
+              // otherwise act as a released pre-loaded spring.
+              if (other.body == me.body && referenceNeighbours(bi, i, static_cast<size_t>(other.index)))
                 continue;
               const Body &bj = bodies_[static_cast<size_t>(other.body)];
               const double mag = contactStiffness_ * (h - r) / p.horizon *
@@ -456,14 +459,9 @@ private:
     }
   }
 
-  static bool bondedIntact(const Body &b, size_t i, size_t j) {
-    if (b.detached[i] || b.detached[j])
-      return false;
+  static bool referenceNeighbours(const Body &b, size_t i, size_t j) {
     const auto &list = b.nbr[i];
-    const auto it = std::lower_bound(list.begin(), list.end(), static_cast<int>(j));
-    if (it == list.end() || *it != static_cast<int>(j))
-      return false;
-    return b.intact[i][static_cast<size_t>(it - list.begin())] != 0;
+    return std::binary_search(list.begin(), list.end(), static_cast<int>(j));
   }
 
   void computeForces(double t, double dt) {
@@ -616,6 +614,9 @@ private:
     scalar("jc_damage", [](const Body &b, size_t, size_t i) { return stateValue(b, i, b.cfg->stateIndex.damage); });
     scalar("pressure", [](const Body &b, size_t, size_t i) { return stateValue(b, i, b.cfg->stateIndex.pressure); });
     scalar("mises", [](const Body &b, size_t, size_t i) { return stateValue(b, i, b.cfg->stateIndex.mises); });
+    scalar("specific_energy", [](const Body &b, size_t, size_t i) { return b.mstate.internalEnergyN[i]; });
+    scalar("J", [](const Body &b, size_t, size_t i) { return det(b.F[i]); });
+    scalar("intact_bonds", [](const Body &b, size_t, size_t i) { return double(b.lastIntact[i]); });
     out << "VECTORS velocity float\n";
     for (const auto &b : bodies_)
       for (size_t i = 0; i < b.n; ++i)
