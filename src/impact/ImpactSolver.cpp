@@ -109,7 +109,8 @@ public:
       b.cfg = &bc;
       b.n = bc.position.size();
       b.rho0 = bc.material.density;
-      b.hgStiffness = p.hourglassCoefficient * 18.0 * bc.bulkModulus / (kPi * std::pow(p.horizon, 4));
+      b.hgStiffness = p.hourglassCoefficient * 18.0 * bc.bulkModulus /
+                      (kPi * std::pow(p.horizon, p.stabilization == "state_based" ? 5 : 4));
       b.mass.resize(b.n);
       for (size_t i = 0; i < b.n; ++i)
         b.mass[i] = b.rho0 * bc.volume[i];
@@ -157,12 +158,31 @@ public:
       }
       bodies_.push_back(std::move(b));
     }
+    stateBased_ = p.stabilization == "state_based";
+    // Silling & Askari (2005) critical step, as in Peridigm and CabanaPD:
+    // dt_i = sqrt(2 rho / sum_j V_j c / |xi|), c = 18 K / (pi delta^4); minimum over nodes.
+    dtCritical_ = 1e300;
+    for (const auto &b : bodies_) {
+      const double c = 18.0 * b.cfg->bulkModulus / (kPi * std::pow(p.horizon, 4));
+      for (size_t i = 0; i < b.n; ++i) {
+        double sum = 0.0;
+        for (int jj : b.nbr[i]) {
+          const size_t j = static_cast<size_t>(jj);
+          const Vec3 xi = sub(b.cfg->position[j], b.cfg->position[i]);
+          sum += b.cfg->volume[j] * c / std::sqrt(dot(xi, xi));
+        }
+        if (sum > 0.0)
+          dtCritical_ = std::min(dtCritical_, std::sqrt(2.0 * b.rho0 / sum));
+      }
+    }
+    dt_ = cfg_.time.dtSafetyFactor > 0.0 ? cfg_.time.dtSafetyFactor * dtCritical_ : cfg_.time.dt;
+    std::cout << "critical dt (Silling-Askari) = " << dtCritical_ << " s, using dt = " << dt_ << " s\n";
   }
 
   int run(long long maxSteps) {
     namespace fs = std::filesystem;
     fs::create_directories(cfg_.outputDirectory);
-    const double dt = cfg_.time.dt;
+    const double dt = dt_;
     const long long steps =
         std::min(maxSteps < 0 ? LLONG_MAX : maxSteps,
                  static_cast<long long>(std::ceil(cfg_.time.endTime / dt - 1e-9)));
@@ -359,18 +379,25 @@ private:
           const Vec3 tj = mul(b.forceMap[j], xi);  // = -T_j<-xi>
           // Hourglass: penalise the part of the bond not represented by F.
           const Vec3 Fi_xi = mul(b.F[i], xi), Fj_xi = mul(b.F[j], xi);
-          const double yl = std::sqrt(dot(Y, Y));
-          double hg = 0.0;
-          Vec3 e{0, 0, 0};
-          if (yl > 0.0) {
-            e = {Y[0] / yl, Y[1] / yl, Y[2] / yl};
-            const Vec3 zdiff{2 * Y[0] - Fi_xi[0] - Fj_xi[0], 2 * Y[1] - Fi_xi[1] - Fj_xi[1],
-                             2 * Y[2] - Fi_xi[2] - Fj_xi[2]};
-            hg = b.hgStiffness * dot(zdiff, e) / std::sqrt(dot(xi, xi));
+          const Vec3 zdiff{2 * Y[0] - Fi_xi[0] - Fj_xi[0], 2 * Y[1] - Fi_xi[1] - Fj_xi[1],
+                           2 * Y[2] - Fi_xi[2] - Fj_xi[2]};
+          Vec3 hgf{0, 0, 0};
+          if (stateBased_) {
+            // Peridigm 'State Based' (Silling 2017): C 18K/(pi delta^5) (2Y - (Fi+Fj) xi)
+            for (int d = 0; d < 3; ++d)
+              hgf[d] = b.hgStiffness * zdiff[d];
+          } else {
+            // Peridigm 'Bond Based': C 18K/(pi delta^4) ((2Y - (Fi+Fj) xi) . e) / |xi| e
+            const double yl = std::sqrt(dot(Y, Y));
+            if (yl > 0.0) {
+              const Vec3 e{Y[0] / yl, Y[1] / yl, Y[2] / yl};
+              const double hg = b.hgStiffness * dot(zdiff, e) / std::sqrt(dot(xi, xi));
+              hgf = {hg * e[0], hg * e[1], hg * e[2]};
+            }
           }
           for (int d = 0; d < 3; ++d) {
-            fi[d] += (ti[d] + tj[d] + hg * e[d]) * vj;
-            fh[d] += hg * e[d] * vj;
+            fi[d] += (ti[d] + tj[d] + hgf[d]) * vj;
+            fh[d] += hgf[d] * vj;
           }
         }
       }
@@ -633,7 +660,8 @@ private:
   void writeMeta(long long steps) const {
     std::ofstream out(cfg_.outputDirectory + "/run_meta.json");
     out << std::setprecision(10) << "{\n  \"case\": \"" << cfg_.name << "\",\n  \"units\": \"SI\",\n"
-        << "  \"dt\": " << cfg_.time.dt << ",\n  \"steps\": " << steps << ",\n  \"t_end\": "
+        << "  \"dt\": " << dt_ << ",\n  \"dt_critical_silling_askari\": " << dtCritical_
+        << ",\n  \"stabilization\": \"" << cfg_.pd.stabilization << "\",\n  \"steps\": " << steps << ",\n  \"t_end\": "
         << cfg_.time.endTime << ",\n  \"horizon\": " << cfg_.pd.horizon << ",\n  \"bodies\": [";
     for (size_t bi = 0; bi < bodies_.size(); ++bi) {
       const auto &b = bodies_[bi];
@@ -649,6 +677,8 @@ private:
 
   const ImpactCaseConfig &cfg_;
   std::vector<Body> bodies_;
+  double dt_ = 0.0, dtCritical_ = 0.0;
+  bool stateBased_ = false;
   double contactStiffness_ = 0.0;
   double initialEnergy_ = 0.0;
   Energies energies_;

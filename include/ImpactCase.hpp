@@ -15,7 +15,11 @@ namespace impact {
 struct ImpactPdControls {
   double dx = 0.0;                    // m, nominal node spacing
   double horizon = 0.0;               // m
-  double hourglassCoefficient = 0.0;  // multiplies 18K/(pi delta^4)
+  double hourglassCoefficient = 0.0;  // multiplies 18K/(pi delta^4) or 18K/(pi delta^5)
+  // "bond_based": Peridigm 'Bond Based' (Littlewood) force along the deformed bond;
+  // "state_based": Peridigm 'State Based' (Silling 2017) force on the full
+  // non-uniform deformation vector Y - F xi.
+  std::string stabilization = "bond_based";
   double bulkViscosityQ1 = 1.5;       // quadratic artificial viscosity
   double bulkViscosityQ2 = 0.06;      // linear artificial viscosity
   double bondFailureStretch = 0.05;   // break bond when an end point failed and stretch > this
@@ -28,7 +32,8 @@ struct ImpactPdControls {
 
 struct ImpactTimeControls {
   double endTime = 0.0;
-  double dt = 0.0;
+  double dt = 0.0;               // used when dtSafetyFactor <= 0
+  double dtSafetyFactor = 0.0;   // > 0: dt = factor * Silling-Askari critical step
   double historyInterval = 0.0;
   double fieldInterval = 0.0;  // <= 0 disables field output
 };

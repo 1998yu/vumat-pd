@@ -11,12 +11,45 @@ calls, history storage) and adds the parts the tensile host does not have:
 | Initial conditions | Uniform initial velocity per body |
 | Constraints | Node sets read from file, `ux = uy = uz = 0` |
 | Contact | Short-range repulsive penalty between nodes of different bodies, and between nodes of the same body that were not reference neighbours (fragments). Reference neighbours never contact, even after their bond breaks: a compressed pair whose bond breaks would otherwise behave like a pre-loaded spring being released and inject energy. Force density `c (r_c - r)/delta V_j`, `c = C_c 18 K_c/(pi delta^4)` |
-| Zero-energy control | Bond-direction hourglass force `C_hg 18K/(pi delta^4) ((2Y - (F_i+F_j) xi) . e) / |xi|` |
+| Zero-energy control | `bond_based`: `C_hg 18K/(pi delta^4) ((2Y - (F_i+F_j) xi) . e) / |xi|` along the deformed bond. `state_based`: `C_hg 18K/(pi delta^5) (2Y - (F_i+F_j) xi)`. |
 | Shock capturing | Artificial bulk viscosity `q = rho l (Q1 l trD^2 - Q2 c trD)` for `trD < 0`, added to the Cauchy stress |
 | Fracture | A bond breaks when an end node has failed in the VUMAT (state flag) and the bond stretch exceeds `bond_failure_stretch`, or when any bond exceeds `bond_max_stretch`. `K_i` and `F_i` are rebuilt from intact bonds. Nodes with fewer than `min_intact_bonds` intact bonds are detached: they carry no stress and interact through contact only. |
 | Output | `history.csv` with velocity, momentum, kinetic, internal and plastic energy per body, rear-surface centre displacement, failed/detached counts, broken-bond fraction, mechanism energies and the energy balance. Legacy binary VTK fields for ParaView. |
 
 Units are SI (m, kg, s, Pa, K). The tensile host keeps its mm-ms-N-MPa contract.
+
+## Relation to Peridigm and CabanaPD
+
+The non-material parts follow the established open-source PD codes, so a run can be set up and checked the same way:
+
+| Item | Here | Peridigm | CabanaPD |
+|---|---|---|---|
+| Contact force | `C_c 18K/(pi delta^4) (r_c - r)/delta V_j`, `C_c = 15`, `r_c = 0.9 dx` | `Short Range Force`, `c = 18k/(pi delta^4)` with a user spring constant | `NormalRepulsionModel`, same form, `15 c`, `contact_horizon_factor 0.9` |
+| Contact pairs | different bodies, and same-body nodes that were not reference neighbours | excludes all bonded (reference-family) nodes, broken or not | all pairs within `r_c` |
+| Zero-energy control | `stabilization: bond_based` or `state_based` | `Stabilizaton Type: Bond Based` (identical force) or `State Based` (Silling 2017, identical force) | — (bond-based models) |
+| Bond damage in the correspondence kinematics | `K_i`, `F_i` rebuilt from intact bonds | `(1 - bondDamage)` weights in `K_i`, `F_i` | — |
+| Critical time step | Silling-Askari, `dt_safety_factor` | Silling-Askari, `Safety Factor` (0.7 typical) | Silling-Askari, `timestep_safety_factor` (0.7) |
+
+Neither reference code has an EOS, artificial bulk viscosity or a VUMAT-driven failure flag. Those follow hydrocode practice: LS-DYNA-style `Q1`/`Q2` and IEROD=3.
+
+**Time step.** The Silling–Askari estimate is derived for bond-based (PMB) stiffness. It does not account for correspondence stresses under shock compression, hourglass forces or the 15x contact stiffness. For the 1650 m/s sphere-on-plate case:
+
+- `dt_safety_factor = 0.7`, the Peridigm/CabanaPD default, diverged.
+- `0.25` was stable, with the energy balance within 2 %.
+
+The generator uses 0.25.
+
+**Stabilisation sensitivity.** In the coarse 1650 m/s case (dx = 0.635 mm, five nodes across the sphere radius), the residual projectile speed depends strongly on the stabilisation choice:
+
+| Stabilisation | Residual speed | Note |
+|---|---|---|
+| bond-based, C = 0.05 | 761 m/s | |
+| bond-based, C = 0.02 | 876 m/s | |
+| state-based, C = 0.05 | 513 m/s | |
+| state-based, C = 0.02 | 729 m/s | |
+| none | — | diverged (zero-energy modes) |
+
+Hourglass work was 14–33 % of the impact energy. Results at this resolution are not discretisation-independent. Report `hourglass_J` and check that the spread shrinks with refinement before comparing with other solvers.
 
 ## Build and run
 
@@ -28,17 +61,19 @@ python examples/impact/make_impact_inputs.py --out runs/coarse --dx 0.635e-3
 ```
 
 Options: `--max-steps N`, `--t-end s`, `--output dir`, `--field-interval s`
-(`0` disables fields), `--history-interval s`. The step size `dt` is set in the
-case file; the generator uses `0.2 dx / c_max`.
+(`0` disables fields), `--history-interval s`. The time step is either a fixed
+`time.dt`, or `time.dt_safety_factor` times the Silling–Askari critical step.
+The generator uses a factor of 0.25 (see below).
 
 ## Case file (`vumat-pd-impact-1`)
 
 ```text
 schema, name, units ("SI"), output_directory
-pd:   dx, horizon, hourglass_coefficient, bulk_viscosity_q1, bulk_viscosity_q2,
+pd:   dx, horizon, stabilization (bond_based | state_based), hourglass_coefficient,
+      bulk_viscosity_q1, bulk_viscosity_q2,
       bond_failure_stretch, bond_max_stretch, min_intact_bonds,
       contact_radius, contact_coefficient, contact_bulk_modulus
-time: t_end, dt, history_interval, field_interval
+time: t_end, dt | dt_safety_factor, history_interval, field_interval
 bodies[]: name, nodes (csv: id,x,y,z,volume[,mass]), fixed_set, rear_set,
           initial_velocity, bulk_modulus, sound_speed,
           material { plugin, nstatev, density, reference_temperature, props,

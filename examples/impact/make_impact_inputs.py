@@ -174,11 +174,12 @@ def main():
     state_index = {"eqps": 2, "temperature": 3, "damage": 4, "failed": 5, "pressure": 7, "mises": 10}
     case = {
         "schema": "vumat-pd-impact-1", "name": a.name, "units": "SI", "output_directory": "output",
-        "pd": {"dx": a.dx, "horizon": a.m_ratio * a.dx, "hourglass_coefficient": 0.05,
+        "pd": {"dx": a.dx, "horizon": a.m_ratio * a.dx, "stabilization": "bond_based",
+               "hourglass_coefficient": 0.05,
                "bulk_viscosity_q1": 1.5, "bulk_viscosity_q2": 0.06,
                "bond_failure_stretch": 0.05, "bond_max_stretch": 1.0, "min_intact_bonds": 6,
                "contact_radius": 0.9 * a.dx, "contact_coefficient": 15.0, "contact_bulk_modulus": k_al},
-        "time": {"t_end": a.t_end, "dt": dt, "history_interval": a.history_interval,
+        "time": {"t_end": a.t_end, "dt_safety_factor": 0.25, "history_interval": a.history_interval,
                  "field_interval": a.field_interval},
         "bodies": [
             {"name": "target", "nodes": "target.csv", "fixed_set": "nset_fixed.txt", "rear_set": "nset_rear.txt",

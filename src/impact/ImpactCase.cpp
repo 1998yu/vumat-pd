@@ -111,6 +111,9 @@ ImpactCaseConfig loadImpactCase(const std::string &casePath, const std::string &
   p.dx = json::getDouble(pdj, "dx");
   p.horizon = json::getDouble(pdj, "horizon");
   p.hourglassCoefficient = json::getDouble(pdj, "hourglass_coefficient");
+  p.stabilization = json::getString(pdj, "stabilization", false, "bond_based");
+  if (p.stabilization != "bond_based" && p.stabilization != "state_based")
+    throw std::runtime_error("pd.stabilization must be 'bond_based' or 'state_based'.");
   p.bulkViscosityQ1 = json::getDouble(pdj, "bulk_viscosity_q1");
   p.bulkViscosityQ2 = json::getDouble(pdj, "bulk_viscosity_q2");
   p.bondFailureStretch = json::getDouble(pdj, "bond_failure_stretch");
@@ -124,11 +127,12 @@ ImpactCaseConfig loadImpactCase(const std::string &casePath, const std::string &
 
   const auto &tj = requireObject(root, "time");
   config.time.endTime = json::getDouble(tj, "t_end");
-  config.time.dt = json::getDouble(tj, "dt");
+  config.time.dt = json::getDouble(tj, "dt", false, 0.0);
+  config.time.dtSafetyFactor = json::getDouble(tj, "dt_safety_factor", false, 0.0);
   config.time.historyInterval = json::getDouble(tj, "history_interval");
   config.time.fieldInterval = json::getDouble(tj, "field_interval", false, 0.0);
-  if (!(config.time.dt > 0.0) || !(config.time.endTime > 0.0))
-    throw std::runtime_error("Impact case needs positive dt and t_end.");
+  if (!(config.time.dt > 0.0 || config.time.dtSafetyFactor > 0.0) || !(config.time.endTime > 0.0))
+    throw std::runtime_error("Impact case needs t_end and either dt or dt_safety_factor.");
 
   const json::Value *bodies = json::find(root, "bodies");
   if (!bodies || bodies->type != json::Value::Type::Array || bodies->array.empty())
