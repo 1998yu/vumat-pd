@@ -7,6 +7,7 @@ Use VUMAT-PD to run a compatible Fortran material routine in a standalone C++ co
 | Bring your own material routine | [Plugin integration guide](docs/add-a-vumat.md) and [tensor and state conventions](docs/interface.md) |
 | Follow a time increment through the code | [Architecture and source map](docs/architecture.md) |
 | Reproduce the paper’s PD and H8 FEM comparison | [Benchmark workflow](#reproduce-the-paper-results) |
+| Run a high-velocity impact (several bodies, contact, EOS, failure) | [Impact host](docs/impact.md) and [input generator](examples/impact/make_impact_inputs.py) |
 
 The shared Johnson–Cook plugin runs in both hosts. This lets you inspect how each host supplies kinematics and uses the returned stress while keeping the constitutive routine fixed. Compatibility depends on the component order, stress frame and state layout documented in the interface guide.
 

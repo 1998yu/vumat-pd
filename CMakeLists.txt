@@ -47,6 +47,14 @@ set_target_properties(jc_vumat_plugin PROPERTIES
   OUTPUT_NAME "jc_vumat_plugin"
 )
 
+# Impact material: JC strength + Mie-Gruneisen EOS + JC damage, and a bilinear
+# J2 projectile model.  SI units.  See docs/impact.md.
+add_library(jc_eos_impact_plugin SHARED
+  materials/impact/JcEosImpact.f90
+  materials/bridge/vumat_c_wrapper_jinfo.f90
+)
+target_compile_options(jc_eos_impact_plugin PRIVATE $<$<COMPILE_LANGUAGE:Fortran>:-frecursive>)
+set_target_properties(jc_eos_impact_plugin PROPERTIES PREFIX "" OUTPUT_NAME "jc_eos_impact_plugin")
 
 add_library(vumat_pd STATIC
   src/config/MaterialConfigJson.cpp
@@ -66,6 +74,8 @@ add_library(vumat_pd STATIC
   src/pd/CorotationalKinematics.cpp
   src/pd/PdCorrespondenceSkeleton.cpp
   src/material/VumatPdCorrespondenceMaterial.cpp
+  src/impact/ImpactCase.cpp
+  src/impact/ImpactSolver.cpp
 )
 target_include_directories(vumat_pd PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -77,6 +87,8 @@ endif()
 
 add_executable(vumat_pd_run src/apps/main_pd_case_runner.cpp)
 target_link_libraries(vumat_pd_run PRIVATE vumat_pd)
+add_executable(vumat_pd_impact src/apps/main_pd_impact.cpp)
+target_link_libraries(vumat_pd_impact PRIVATE vumat_pd)
 
 # Parallel material blocks require reentrant user material routines.
 find_package(OpenMP REQUIRED COMPONENTS CXX)
@@ -87,6 +99,13 @@ target_compile_options(jc_vumat_plugin PRIVATE
 
 if(BUILD_TESTING)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME jc_eos_impact_material_point COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/jc_eos_impact_test.py" $<TARGET_FILE:jc_eos_impact_plugin>)
+  add_test(NAME impact_smoke COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/tests/impact_smoke_test.py" $<TARGET_FILE:vumat_pd_impact>
+    "${CMAKE_CURRENT_SOURCE_DIR}/examples/impact/make_impact_inputs.py")
+  set_tests_properties(jc_eos_impact_material_point impact_smoke PROPERTIES
+    ENVIRONMENT "OMP_NUM_THREADS=2;OMP_DYNAMIC=FALSE")
   add_executable(json_numeric_test tests/json_numeric_test.cpp)
   target_link_libraries(json_numeric_test PRIVATE vumat_pd)
   add_test(NAME json_numeric COMMAND json_numeric_test)
@@ -149,5 +168,6 @@ if(BUILD_TESTING)
       ENVIRONMENT "OMP_NUM_THREADS=2;OMP_DYNAMIC=FALSE")
 endif()
 
-install(TARGETS vumat_pd vumat_pd_run elastic_vumat_plugin jc_vumat_plugin)
+install(TARGETS vumat_pd vumat_pd_run vumat_pd_impact elastic_vumat_plugin jc_vumat_plugin
+  jc_eos_impact_plugin)
 install(DIRECTORY include/ DESTINATION include)
