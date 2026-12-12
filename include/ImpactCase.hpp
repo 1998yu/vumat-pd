@@ -25,6 +25,7 @@ struct ImpactPdControls {
   double bondFailureStretch = 0.05;   // break bond when an end point failed and stretch > this
   double bondMaxStretch = 1.0;        // break any bond beyond this stretch
   int minIntactBonds = 6;             // fewer intact bonds -> node detached (contact only)
+  double shapeTensorTolerance = 1e-6; // det(K) / (tr K / 3)^3 below this -> node detached
   double contactRadius = 0.0;         // m
   double contactCoefficient = 15.0;   // multiplies 18K_c/(pi delta^4)
   double contactBulkModulus = 0.0;    // Pa

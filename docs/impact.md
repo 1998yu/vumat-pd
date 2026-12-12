@@ -13,7 +13,7 @@ calls, history storage) and adds the parts the tensile host does not have:
 | Contact | Short-range repulsive penalty between nodes of different bodies, and between nodes of the same body that were not reference neighbours (fragments). Reference neighbours never contact, even after their bond breaks: a compressed pair whose bond breaks would otherwise behave like a pre-loaded spring being released and inject energy. Force density `c (r_c - r)/delta V_j`, `c = C_c 18 K_c/(pi delta^4)` |
 | Zero-energy control | `bond_based`: `C_hg 18K/(pi delta^4) ((2Y - (F_i+F_j) xi) . e) / |xi|` along the deformed bond. `state_based`: `C_hg 18K/(pi delta^5) (2Y - (F_i+F_j) xi)`. |
 | Shock capturing | Artificial bulk viscosity `q = rho l (Q1 l trD^2 - Q2 c trD)` for `trD < 0`, added to the Cauchy stress |
-| Fracture | A bond breaks when an end node has failed in the VUMAT (state flag) and the bond stretch exceeds `bond_failure_stretch`, or when any bond exceeds `bond_max_stretch`. `K_i` and `F_i` are rebuilt from intact bonds. Nodes with fewer than `min_intact_bonds` intact bonds are detached: they carry no stress and interact through contact only. |
+| Fracture | A bond breaks when an end node has failed in the VUMAT (state flag) and the bond stretch exceeds `bond_failure_stretch`, or when any bond exceeds `bond_max_stretch`. `K_i` and `F_i` are rebuilt from intact bonds. Nodes with fewer than `min_intact_bonds` intact bonds, with `det(K) / (tr K / 3)^3` below `shape_tensor_tolerance` (default 1e-6), or with `J` outside (0.05, 20) are detached: they carry no stress and interact through contact only. The generator uses `min_intact_bonds = 12` (about 10 % of a full family at `delta = 3.015 dx`). With 6, sparse families near the plug produced spurious point speeds above 3 km/s and a 12 % energy error in the coarse 1650 m/s case. |
 | Output | `history.csv` with velocity, momentum, kinetic, internal and plastic energy per body, rear-surface centre displacement, failed/detached counts, broken-bond fraction, mechanism energies and the energy balance. Legacy binary VTK fields for ParaView. |
 
 Units are SI (m, kg, s, Pa, K). The tensile host keeps its mm-ms-N-MPa contract.
@@ -71,7 +71,7 @@ The generator uses a factor of 0.25 (see below).
 schema, name, units ("SI"), output_directory
 pd:   dx, horizon, stabilization (bond_based | state_based), hourglass_coefficient,
       bulk_viscosity_q1, bulk_viscosity_q2,
-      bond_failure_stretch, bond_max_stretch, min_intact_bonds,
+      bond_failure_stretch, bond_max_stretch, min_intact_bonds, shape_tensor_tolerance (optional),
       contact_radius, contact_coefficient, contact_bulk_modulus
 time: t_end, dt | dt_safety_factor, history_interval, field_interval
 bodies[]: name, nodes (csv: id,x,y,z,volume[,mass]), fixed_set, rear_set,

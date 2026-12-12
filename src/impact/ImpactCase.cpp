@@ -119,10 +119,12 @@ ImpactCaseConfig loadImpactCase(const std::string &casePath, const std::string &
   p.bondFailureStretch = json::getDouble(pdj, "bond_failure_stretch");
   p.bondMaxStretch = json::getDouble(pdj, "bond_max_stretch");
   p.minIntactBonds = json::getInt(pdj, "min_intact_bonds");
+  p.shapeTensorTolerance = json::getDouble(pdj, "shape_tensor_tolerance", false, 1e-6);
   p.contactRadius = json::getDouble(pdj, "contact_radius");
   p.contactCoefficient = json::getDouble(pdj, "contact_coefficient");
   p.contactBulkModulus = json::getDouble(pdj, "contact_bulk_modulus");
-  if (!(p.dx > 0.0) || !(p.horizon > p.dx) || p.contactRadius < 0.0 || p.minIntactBonds < 3)
+  if (!(p.dx > 0.0) || !(p.horizon > p.dx) || p.contactRadius < 0.0 || p.minIntactBonds < 3 ||
+      !(p.shapeTensorTolerance > 0.0 && p.shapeTensorTolerance < 1.0))
     throw std::runtime_error("Invalid impact PD controls (dx, horizon, contact radius, bonds).");
 
   const auto &tj = requireObject(root, "time");

@@ -272,6 +272,7 @@ private:
 
   void kinematics(Body &b) {
     const int minBonds = cfg_.pd.minIntactBonds;
+    const double kTol = cfg_.pd.shapeTensorTolerance;
 #pragma omp parallel for schedule(dynamic, 256)
     for (size_t i = 0; i < b.n; ++i) {
       if (b.detached[i])
@@ -295,7 +296,7 @@ private:
       }
       const double dK = det(K);
       const double scale = std::pow((K[0] + K[4] + K[8]) / 3.0, 3);
-      if (count < minBonds || !(dK > 1e-6 * scale)) {
+      if (count < minBonds || !(dK > kTol * scale)) {
         b.detached[i] = 1;  // F frozen at its last value; no stress, contact only
         continue;
       }

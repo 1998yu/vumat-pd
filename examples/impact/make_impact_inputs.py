@@ -177,7 +177,7 @@ def main():
         "pd": {"dx": a.dx, "horizon": a.m_ratio * a.dx, "stabilization": "bond_based",
                "hourglass_coefficient": 0.05,
                "bulk_viscosity_q1": 1.5, "bulk_viscosity_q2": 0.06,
-               "bond_failure_stretch": 0.05, "bond_max_stretch": 1.0, "min_intact_bonds": 6,
+               "bond_failure_stretch": 0.05, "bond_max_stretch": 1.0, "min_intact_bonds": 12,
                "contact_radius": 0.9 * a.dx, "contact_coefficient": 15.0, "contact_bulk_modulus": k_al},
         "time": {"t_end": a.t_end, "dt_safety_factor": 0.25, "history_interval": a.history_interval,
                  "field_interval": a.field_interval},
