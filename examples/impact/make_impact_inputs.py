@@ -24,7 +24,7 @@ import json
 import math
 from pathlib import Path
 
-GIVEN = "reference SPH model record (pending input-deck check)"
+GIVEN = "reference SPH input deck"
 LIT = "literature candidate (Lesuer / Steinberg)"
 PD = "PD numerical choice"
 DER = "derived"
@@ -36,13 +36,14 @@ L, T_PLATE = 0.0508, 0.00635
 R = 0.0025
 
 AL = dict(rho0=2700.0, G=26.0e9, K=66.4e9, A=324e6, B=114e6, C=0.002, n=0.42, m=1.34,
-          rate0=1.0, Tref=294.0, Tmelt=925.0, beta=0.9, Cp=896.0,
-          C0=5386.0, S1=1.339, S2=0.0, S3=0.0, Gamma0=1.99, a=0.48,
-          D=[-0.77, 1.45, -0.47, 0.0, 1.60], pmin_intact=-1.0e9, pmin_failed=0.0,
+          rate0=1.0, Tref=298.0, Tmelt=925.0, beta=0.9, Cp=896.0,
+          C0=5386.0, S1=1.339, S2=0.0, S3=0.0, Gamma0=1.99, a=0.0,
+          D=[-0.77, 1.45, -0.47, 0.0, 1.60], pmin_intact=-1.2e9, pmin_failed=0.0,
           efmin=1.0e-3)
 ST_E, ST_NU = 204e9, 0.30
 ST = dict(rho0=7620.0, E=ST_E, nu=ST_NU, G=ST_E / (2 * (1 + ST_NU)),
-          K=ST_E / (3 * (1 - 2 * ST_NU)), sigy=1.90e9, Et=2.0e9)
+          K=ST_E / (3 * (1 - 2 * ST_NU)), sigy=1.90e9, Et=2.0e9,
+          C0=4580.0, S1=1.48, Gamma0=1.93)
 ST["Hp"] = ST_E * ST["Et"] / (ST_E - ST["Et"])
 
 
@@ -58,6 +59,7 @@ def projectile_props():
     s = ST
     p = [0.0] * 29
     p[0], p[1], p[2], p[3], p[4], p[11] = 2.0, s["G"], s["K"], s["sigy"], s["Hp"], s["rho0"]
+    p[14], p[15], p[18] = s["C0"], s["S1"], s["Gamma0"]   # Mie-Gruneisen, S2=S3=a=0
     return p
 
 
@@ -71,14 +73,14 @@ TARGET_TABLE = [
     (12, "rho0", AL["rho0"], "kg/m3", SUPP), (13, "beta_heat", AL["beta"], "-", LIT),
     (14, "Cp", AL["Cp"], "J/(kg K)", LIT),
     (15, "EOS C0", AL["C0"], "m/s", LIT), (16, "EOS S1", AL["S1"], "-", LIT),
-    (17, "EOS S2", AL["S2"], "-", "placeholder 0, pending deck"),
-    (18, "EOS S3", AL["S3"], "-", "placeholder 0, pending deck"),
+    (17, "EOS S2", AL["S2"], "-", SUPP),
+    (18, "EOS S3", AL["S3"], "-", SUPP),
     (19, "EOS Gamma0", AL["Gamma0"], "-", LIT),
-    (20, "EOS a", AL["a"], "-", "Steinberg 6061 value, pending deck"),
+    (20, "EOS a", AL["a"], "-", SUPP),
     (21, "D1", AL["D"][0], "-", LIT), (22, "D2", AL["D"][1], "-", LIT),
     (23, "D3", AL["D"][2], "-", LIT + "; sign for eta = sigma_m/q (tension +)"),
     (24, "D4", AL["D"][3], "-", LIT), (25, "D5", AL["D"][4], "-", LIT),
-    (26, "pmin intact", AL["pmin_intact"], "Pa", "assumed spall cutoff, pending deck"),
+    (26, "pmin intact", AL["pmin_intact"], "Pa", SUPP + " (MAT_015 PC, SPALL=1)"),
     (27, "pmin failed", AL["pmin_failed"], "Pa", "IEROD=3 analogue: no tension after failure"),
     (28, "efmin", AL["efmin"], "-", "assumed, pending deck"),
     (29, "damage on", 1, "-", CONF),
@@ -89,6 +91,8 @@ PROJ_TABLE = [
     (4, "sigma_y", ST["sigy"], "Pa", SUPP),
     (5, "Hp", ST["Hp"], "Pa", DER + " Hp = E*Et/(E-Et), Et = 2e9 supplied"),
     (12, "rho0", ST["rho0"], "kg/m3", SUPP),
+    (15, "EOS C0", ST["C0"], "m/s", SUPP), (16, "EOS S1", ST["S1"], "-", SUPP),
+    (19, "EOS Gamma0", ST["Gamma0"], "-", SUPP),
 ]
 
 

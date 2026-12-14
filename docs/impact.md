@@ -107,9 +107,11 @@ and plugins are resolved from the executable directory.
 
 ```text
 2 G  3 K  4 sigma_y  5 Hp (plastic-strain hardening)  12 rho0
+15-20 C0 S1 S2 S3 Gamma0 a  (optional Mie-Gruneisen EOS, LS-DYNA *EOS_GRUNEISEN)
 ```
 
-The pressure is `p = -K ln J`. If you are given a total-strain tangent `Et`, use `Hp = E Et / (E - Et)`.
+With `C0 > 0` the pressure follows the same Mie-Gruneisen update as model 1, with no tension cutoff (MAT_003 has none). With `C0 = 0` it is `p = -K ln J`.
+The example generator sets the 440C values `C0 = 4580 m/s, S1 = 1.48, Gamma0 = 1.93`. If you are given a total-strain tangent `Et`, use `Hp = E Et / (E - Et)`.
 
 **State:** 1 init, 2 eqps, 3 T, 4 damage, 5 failed (2 means an inverted point), 6 e (J/kg), 7 p, 8 eta, 9 rate, 10 q, 11 J_eos.
 
@@ -128,6 +130,7 @@ against independent Python calculations:
 - Adiabatic heating equals `beta Wp / Cp`, and the material softens thermally.
 - Failure occurs in shear. After failure `s = 0`, the EOS pressure is kept in compression, and there is no tension.
 - Bilinear hardening of the projectile model.
+- The optional projectile Mie-Gruneisen EOS matches the reference pressure in compression and tension, with no tension cutoff.
 
 `impact_smoke` runs a small sphere-on-plate case (2 mm sphere, 500 m/s,
 1.5 µs) and checks termination, finite output, the deceleration of the

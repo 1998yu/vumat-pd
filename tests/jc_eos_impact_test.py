@@ -166,6 +166,28 @@ def main(path):
     check("projectile bilinear hardening", pt.state[1] > 0 and math.isclose(pt.q, y, rel_tol=1e-9),
           f"q={pt.q:.6e} y={y:.6e}")
 
+    # 6. Projectile with the optional Mie-Gruneisen EOS (C0 > 0): pressure follows
+    #    the EOS with the integrated energy, and there is no tension cutoff.
+    proj_eos = PROJ[:]
+    proj_eos[14], proj_eos[15], proj_eos[18] = 4580.0, 1.48, 1.93
+    pt = Point(lib, proj_eos)
+    j = 1.0
+    for _ in range(40):
+        j_new = j * 0.995
+        pt.step([math.log(j_new / j) / 3] * 3 + [0, 0, 0], j_new, dt)
+        j = j_new
+    p_ref = mg_pressure(pt.state[10], pt.e, proj_eos)
+    check("projectile Mie-Gruneisen pressure (compression)", math.isclose(pt.p, p_ref, rel_tol=1e-9),
+          f"p={pt.p:.6e} ref={p_ref:.6e}")
+    k_ln = -PROJ[2] * math.log(pt.state[10])
+    check("projectile EOS differs from -K ln J", abs(pt.p - k_ln) > 1e-3 * abs(k_ln),
+          f"EOS {pt.p:.4e} vs K ln J {k_ln:.4e}")
+    pt = Point(lib, proj_eos)
+    pt.step([math.log(1.05) / 3] * 3 + [0, 0, 0], 1.05, dt)
+    p_ref = mg_pressure(pt.state[10], pt.e, proj_eos)
+    check("projectile EOS in tension, no cutoff", pt.p < -1.2e9 and math.isclose(pt.p, p_ref, rel_tol=1e-9),
+          f"p={pt.p:.4e}")
+
     print(f"{len(FAIL)} failed")
     return 1 if FAIL else 0
 

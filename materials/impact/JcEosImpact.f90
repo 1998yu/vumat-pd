@@ -18,6 +18,8 @@
 !  28 efmin (lower bound of failure strain)  29 damage on (1) / off (0)
 ! model 2 props
 !   2 G   3 K   4 sigy  5 Hp (plastic-strain hardening modulus)  12 rho0
+!  15-20 C0 S1 S2 S3 Gamma0 a: optional Mie-Gruneisen EOS (used when C0 > 0;
+!        otherwise p = -K ln J).  No tension cutoff, as for MAT_003.
 !
 ! state: 1 init  2 eqps  3 T  4 damage  5 failed  6 e (J/kg)
 !        7 pressure  8 triaxiality  9 effective total strain rate  10 q
@@ -178,15 +180,7 @@ subroutine vumat(nblock, ndir, nshr, nstatev, nfieldv, nprops, jInfoArray, &
         end if
       end if
       ep = ep + dep
-      ! Mie-Gruneisen, LS-DYNA form; E = rho0 * e is energy per reference volume.
-      gam = (props(19) + props(20) * muC) * rho0
-      if (muC > 0.0d0) then
-        pH = rho0 * props(15)**2 * muC * (1.0d0 + (1.0d0 - 0.5d0 * props(19)) * muC &
-             - 0.5d0 * props(20) * muC**2) / (1.0d0 - (props(16) - 1.0d0) * muC &
-             - props(17) * muC**2 / (muC + 1.0d0) - props(18) * muC**3 / (muC + 1.0d0)**2)**2
-      else
-        pH = rho0 * props(15)**2 * muC
-      end if
+      call mieGruneisen()
       if (failed /= 0.0d0) then
         pmin = props(27)
       else
@@ -204,9 +198,14 @@ subroutine vumat(nblock, ndir, nshr, nstatev, nfieldv, nprops, jInfoArray, &
         qNew = qTr
       end if
       ep = ep + dep
-      bulk = props(3)
-      gam = 0.0d0
-      pH = -bulk * log(jNew)
+      if (props(15) > 0.0d0) then
+        ! LS-DYNA *EOS_GRUNEISEN on the projectile part (C0 > 0): no tension cutoff.
+        call mieGruneisen()
+      else
+        bulk = props(3)
+        gam = 0.0d0
+        pH = -bulk * log(jNew)
+      end if
       pmin = -huge(1.0d0)
       tStar = 0.0d0
       eta = 0.0d0
@@ -242,6 +241,19 @@ subroutine vumat(nblock, ndir, nshr, nstatev, nfieldv, nprops, jInfoArray, &
   end do
 
 contains
+
+  ! Mie-Gruneisen, LS-DYNA form (props 15-20 = C0 S1 S2 S3 Gamma0 a);
+  ! E = rho0 * e is energy per reference volume.  Sets pH and gam.
+  subroutine mieGruneisen()
+    gam = (props(19) + props(20) * muC) * rho0
+    if (muC > 0.0d0) then
+      pH = rho0 * props(15)**2 * muC * (1.0d0 + (1.0d0 - 0.5d0 * props(19)) * muC &
+           - 0.5d0 * props(20) * muC**2) / (1.0d0 - (props(16) - 1.0d0) * muC &
+           - props(17) * muC**2 / (muC + 1.0d0) - props(18) * muC**3 / (muC + 1.0d0)**2)**2
+    else
+      pH = rho0 * props(15)**2 * muC
+    end if
+  end subroutine mieGruneisen
 
   double precision function jcY(eqps)
     double precision, intent(in) :: eqps
